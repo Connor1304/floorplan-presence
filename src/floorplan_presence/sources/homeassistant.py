@@ -1,0 +1,134 @@
+"""Live sensor data from Home Assistant, over its websocket API.
+
+ESPHome's LD2450 component creates entities like
+sensor.<device>_target_1_x and sensor.<device>_target_1_y (in mm) for up to
+3 targets. Each Sensor on the floorplan has an ha_prefix that says which
+device it is, for example "living_room_radar".
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import itertools
+import logging
+import re
+
+import aiohttp
+
+from ..models import Floorplan
+from . import Target
+
+log = logging.getLogger(__name__)
+
+TARGET_X = re.compile(r"^sensor\.(.+)_target_1_x$")
+
+
+class HomeAssistantClient:
+    name = "Home Assistant"
+
+    def __init__(self, ws_url: str, rest_url: str, token: str) -> None:
+        self.ws_url = ws_url
+        self.rest_url = rest_url.rstrip("/")
+        self.token = token
+        self.states: dict[str, str] = {}
+        self._connected = False
+        self._task: asyncio.Task | None = None
+        self._ws: aiohttp.ClientWebSocketResponse | None = None
+        self._ids = itertools.count(1)
+        self.last_error = ""
+
+    @property
+    def connected(self) -> bool:
+        return self._connected
+
+    async def start(self) -> None:
+        if not self._task:
+            self._task = asyncio.create_task(self._run())
+
+    async def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._task
+            self._task = None
+
+    async def _run(self) -> None:
+        delay = 2
+        while True:
+            try:
+                await self._session()
+                delay = 2
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # keep trying, HA may be restarting
+                self.last_error = str(e) or e.__class__.__name__
+                log.warning("Home Assistant connection lost: %s", self.last_error)
+            self._connected = False
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 60)
+
+    async def _session(self) -> None:
+        async with aiohttp.ClientSession() as http, http.ws_connect(self.ws_url, heartbeat=30) as ws:
+            self._ws = ws
+            msg = await ws.receive_json()
+            if msg.get("type") != "auth_required":
+                raise RuntimeError(f"Unexpected hello from HA: {msg}")
+            await ws.send_json({"type": "auth", "access_token": self.token})
+            msg = await ws.receive_json()
+            if msg.get("type") != "auth_ok":
+                raise RuntimeError("Home Assistant rejected the access token")
+
+            states_id = next(self._ids)
+            await ws.send_json({"id": states_id, "type": "get_states"})
+            await ws.send_json({"id": next(self._ids), "type": "subscribe_events", "event_type": "state_changed"})
+            self._connected = True
+            self.last_error = ""
+            log.info("Connected to Home Assistant")
+
+            async for raw in ws:
+                if raw.type != aiohttp.WSMsgType.TEXT:
+                    break
+                msg = raw.json()
+                if msg.get("id") == states_id and msg.get("type") == "result":
+                    self.states = {s["entity_id"]: s["state"] for s in msg.get("result") or []}
+                elif msg.get("type") == "event":
+                    data = msg["event"]["data"]
+                    new = data.get("new_state")
+                    if new is None:
+                        self.states.pop(data["entity_id"], None)
+                    else:
+                        self.states[data["entity_id"]] = new["state"]
+
+    def _num(self, entity_id: str) -> float | None:
+        try:
+            return float(self.states[entity_id])
+        except (KeyError, ValueError):
+            return None
+
+    def targets(self, plan: Floorplan, now: float) -> list[Target]:
+        out = []
+        for s in plan.sensors:
+            if not s.ha_prefix:
+                continue
+            for n in (1, 2, 3):
+                x = self._num(f"sensor.{s.ha_prefix}_target_{n}_x")
+                y = self._num(f"sensor.{s.ha_prefix}_target_{n}_y")
+                if x is None or y is None or (x == 0 and y == 0):
+                    continue  # the LD2450 reports 0, 0 for "nobody"
+                out.append(Target(s.id, n, x, y))
+        return out
+
+    def ld2450_devices(self) -> list[str]:
+        """Prefixes of every LD2450 that HA knows about."""
+        return sorted({m.group(1) for e in self.states if (m := TARGET_X.match(e))})
+
+    async def create_automation(self, automation_id: str, config: dict) -> None:
+        """Create or replace an automation, the same way HA's own editor does."""
+        headers = {"Authorization": f"Bearer {self.token}"}
+        async with aiohttp.ClientSession(headers=headers) as http:
+            url = f"{self.rest_url}/api/config/automation/config/{automation_id}"
+            async with http.post(url, json=config) as r:
+                r.raise_for_status()
+            async with http.post(f"{self.rest_url}/api/services/automation/reload", json={}) as r:
+                r.raise_for_status()
