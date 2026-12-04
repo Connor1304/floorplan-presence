@@ -29,7 +29,9 @@ walking around. Your plan is saved in `data/floorplan.json`.
 ## Connect to Home Assistant
 
 1. In Home Assistant, open your profile, then **Security**, and create a **long-lived access token**.
-2. Start the app with your HA address and token. Add MQTT so zones appear in HA:
+2. Easiest: open **Setup › Home Assistant and MQTT** in the app and paste the address and
+   token there. They're saved in `data/settings.json` (readable only by you, never committed).
+   Or set them as environment variables before starting:
 
 ```bash
 export FP_HA_URL=http://192.168.1.210:8123
@@ -93,15 +95,31 @@ add-on for zones.
 
 Run the tests with `pytest`.
 
+## What you can do
+
+- **Now**: who's home and where, each room and zone with how long it's been busy or empty.
+- **Zones**: add one from a preset (Sofa, Bed, Desk, Doorway, Armchair) or draw your own.
+  Drag corners to reshape, drag the middle to move. Undo is in Setup.
+- **Automations**: on a zone, pick a light or switch and say what happens when someone
+  arrives and when it's been empty for a while. It's saved straight into Home Assistant.
+- **Notifications**: in Setup › Notifications pick your phone (the Home Assistant app's
+  `notify.mobile_app_…` service), set quiet hours, then switch on alerts per zone.
+- **History**: time in each zone today, a list of comings and goings, and a heatmap of where
+  time is spent.
+- **Calibration**: stand on a few spots and the app works out where the sensor is.
+- Works on a phone: add it to your home screen for a full-screen app.
+
 ## Roadmap
 
 - [x] Draw rooms and zones, place and rotate sensors
 - [x] Live people from Home Assistant or the simulator
 - [x] Zones as Home Assistant occupancy sensors over MQTT
 - [x] Calibration maths
-- [ ] Calibration screen: tap a spot, stand on it, repeat, sensor placed for you
-- [ ] Drag to move and reshape things on the plan
-- [ ] "When zone…, do…" automation builder (`HomeAssistantClient.create_automation` is ready)
+- [x] Calibration screen: tap a spot, stand on it, repeat, sensor placed for you
+- [x] Drag to move and reshape things on the plan
+- [x] "When zone…, do…" automation builder
+- [x] Phone notifications through the Home Assistant app
+- [x] History and heatmap
 - [ ] LD2410C sensors as whole-room presence
 - [ ] Push zones to the LD2450's own 3 zones
 - [ ] Live updates between several open browsers

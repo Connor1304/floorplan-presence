@@ -60,6 +60,8 @@ class Zone:
     points: list[Point]
     hold_s: float = 5.0
     id: str = field(default_factory=new_id)
+    notify_enter: bool = False
+    notify_leave: bool = False
 
 
 @dataclass
@@ -70,6 +72,11 @@ class Floorplan:
     rooms: list[Room] = field(default_factory=list)
     sensors: list[Sensor] = field(default_factory=list)
     zones: list[Zone] = field(default_factory=list)
+    background: str = ""  # traced floorplan image, a file in the data folder
+    background_opacity: float = 0.5
+    notify_service: str = ""  # e.g. mobile_app_connors_iphone
+    quiet_start: int | None = None  # hour, e.g. 23
+    quiet_end: int | None = None  # hour, e.g. 7
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -86,9 +93,15 @@ class Floorplan:
             rooms=[Room(r["name"], pts(r["points"]), r.get("id") or new_id()) for r in d.get("rooms", [])],
             sensors=[Sensor(**{**s, "id": s.get("id") or new_id()}) for s in d.get("sensors", [])],
             zones=[
-                Zone(z["name"], pts(z["points"]), float(z.get("hold_s", 5.0)), z.get("id") or new_id())
+                Zone(z["name"], pts(z["points"]), float(z.get("hold_s", 5.0)), z.get("id") or new_id(),
+                     bool(z.get("notify_enter", False)), bool(z.get("notify_leave", False)))
                 for z in d.get("zones", [])
             ],
+            background=d.get("background", ""),
+            background_opacity=float(d.get("background_opacity", 0.5)),
+            notify_service=d.get("notify_service", ""),
+            quiet_start=d.get("quiet_start"),
+            quiet_end=d.get("quiet_end"),
         )
 
     def sensor(self, sensor_id: str) -> Sensor | None:
@@ -111,6 +124,6 @@ def sample_floorplan() -> Floorplan:
         sensors=[Sensor("Living room radar", 11.05, 4.4, angle_deg=180)],
         zones=[
             Zone("Sofa", [(8.3, 4.9), (10.7, 4.9), (10.7, 6.35), (8.3, 6.35)]),
-            Zone("Desk", [(5.8, 2.6), (7.4, 2.6), (7.4, 3.7), (5.8, 3.7)]),
+            Zone("Desk", [(5.7, 3.5), (7.1, 3.5), (7.1, 4.5), (5.7, 4.5)]),
         ],
     )

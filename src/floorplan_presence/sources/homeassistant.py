@@ -32,6 +32,8 @@ class HomeAssistantClient:
         self.rest_url = rest_url.rstrip("/")
         self.token = token
         self.states: dict[str, str] = {}
+        self.names: dict[str, str] = {}  # entity_id -> friendly name
+        self.notify_services: list[str] = []
         self._connected = False
         self._task: asyncio.Task | None = None
         self._ws: aiohttp.ClientWebSocketResponse | None = None
@@ -82,6 +84,8 @@ class HomeAssistantClient:
             states_id = next(self._ids)
             await ws.send_json({"id": states_id, "type": "get_states"})
             await ws.send_json({"id": next(self._ids), "type": "subscribe_events", "event_type": "state_changed"})
+            services_id = next(self._ids)
+            await ws.send_json({"id": services_id, "type": "get_services"})
             self._connected = True
             self.last_error = ""
             log.info("Connected to Home Assistant")
@@ -91,7 +95,11 @@ class HomeAssistantClient:
                     break
                 msg = raw.json()
                 if msg.get("id") == states_id and msg.get("type") == "result":
-                    self.states = {s["entity_id"]: s["state"] for s in msg.get("result") or []}
+                    result = msg.get("result") or []
+                    self.states = {s["entity_id"]: s["state"] for s in result}
+                    self.names = {s["entity_id"]: (s.get("attributes") or {}).get("friendly_name", s["entity_id"]) for s in result}
+                elif msg.get("id") == services_id and msg.get("type") == "result":
+                    self.notify_services = sorted((msg.get("result") or {}).get("notify", {}).keys())
                 elif msg.get("type") == "event":
                     data = msg["event"]["data"]
                     new = data.get("new_state")
@@ -99,6 +107,8 @@ class HomeAssistantClient:
                         self.states.pop(data["entity_id"], None)
                     else:
                         self.states[data["entity_id"]] = new["state"]
+                        if name := (new.get("attributes") or {}).get("friendly_name"):
+                            self.names[data["entity_id"]] = name
 
     def _num(self, entity_id: str) -> float | None:
         try:
@@ -122,6 +132,19 @@ class HomeAssistantClient:
     def ld2450_devices(self) -> list[str]:
         """Prefixes of every LD2450 that HA knows about."""
         return sorted({m.group(1) for e in self.states if (m := TARGET_X.match(e))})
+
+    def entities(self, domains: tuple[str, ...] = ("light", "switch", "scene", "fan", "media_player", "script")) -> list[tuple[str, str]]:
+        """Things an automation could control, as (entity_id, friendly name), sorted by name."""
+        found = [(e, self.names.get(e, e)) for e in self.states if e.split(".", 1)[0] in domains]
+        return sorted(found, key=lambda x: x[1].lower())
+
+    async def notify(self, service: str, title: str, message: str) -> None:
+        """Send a notification, e.g. to the Home Assistant app on a phone."""
+        headers = {"Authorization": f"Bearer {self.token}"}
+        async with aiohttp.ClientSession(headers=headers) as http:
+            url = f"{self.rest_url}/api/services/notify/{service}"
+            async with http.post(url, json={"title": title, "message": message}) as r:
+                r.raise_for_status()
 
     async def create_automation(self, automation_id: str, config: dict) -> None:
         """Create or replace an automation, the same way HA's own editor does."""
