@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from .config import Settings
 from .geometry import sensor_to_plan
 from .models import Floorplan, Point
+from .smoothing import Smoother
 from .mqtt import ZonePublisher
 from .sources import TargetSource
 from .sources.homeassistant import HomeAssistantClient
@@ -27,7 +28,12 @@ class Person:
     index: int
     x_mm: float
     y_mm: float
-    pos: Point
+    pos: Point  # smoothed position on the plan, in metres
+    raw: Point  # unsmoothed, straight from the sensor
+
+    @property
+    def key(self) -> str:
+        return f"{self.sensor_id}-{self.index}"
 
 
 class Engine:
@@ -42,6 +48,7 @@ class Engine:
         self.mqtt = ZonePublisher(settings.mqtt_host, settings.mqtt_port, settings.mqtt_user, settings.mqtt_password) if settings.mqtt_host else None
         self.tracker = ZoneTracker()
         self.people: list[Person] = []
+        self.smoother = Smoother()
         self._task: asyncio.Task | None = None
 
     async def start(self) -> None:
@@ -71,14 +78,16 @@ class Engine:
                 self.tick(time.monotonic())
             except Exception:
                 log.exception("Update failed")
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.1)  # 10 updates a second, the LD2450's usual rate
 
     def tick(self, now: float) -> None:
         people = []
         for t in self.source.targets(self.plan, now):
             s = self.plan.sensor(t.sensor_id)
             if s:
-                people.append(Person(t.sensor_id, t.index, t.x_mm, t.y_mm, sensor_to_plan(s, t.x_mm, t.y_mm)))
+                raw = sensor_to_plan(s, t.x_mm, t.y_mm)
+                pos = self.smoother((t.sensor_id, t.index), raw, now)
+                people.append(Person(t.sensor_id, t.index, t.x_mm, t.y_mm, pos, raw))
         self.people = people
         changed = self.tracker.update(self.plan.zones, [p.pos for p in people], now)
         if self.mqtt:
