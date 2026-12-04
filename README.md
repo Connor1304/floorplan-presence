@@ -72,7 +72,7 @@ docker run -d -p 8080:8080 -v floorplan-data:/data \
 ## Install as a Home Assistant add-on
 
 The `addon/` folder is a Home Assistant add-on. Home Assistant builds add-ons from
-GitHub, so this works once the repository is **public** and has a `v0.1.0` tag:
+GitHub, so this works once the repository is **public**:
 **Settings > Add-ons > Add-on store > ⋮ > Repositories**, add this repo's URL, then install
 **Floorplan Presence**. It appears in the sidebar as **Floorplan** and uses the Mosquitto
 add-on for zones.
