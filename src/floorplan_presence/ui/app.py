@@ -389,7 +389,7 @@ class FloorplanApp:
                 for r in self.plan.rooms:
                     st = e.activity.rooms.get(r.id)
                     if st and st.occupied:
-                        self.row(r.name, end=f"Someone here · {ago(now - st.since)}", on=True)
+                        self.row(r.name, end=f"Someone here, {ago(now - st.since)}", on=True)
                     else:
                         self.row(r.name, end=f"Empty for {ago(now - st.since)}" if st else "Empty")
         if self.plan.zones:
@@ -398,7 +398,7 @@ class FloorplanApp:
                 for z in self.plan.zones:
                     st = e.activity.zones.get(z.id)
                     on = e.tracker.is_occupied(z.id)
-                    end = f"Occupied · {ago(now - st.since)}" if on and st else ("Occupied" if on else "Clear")
+                    end = f"Occupied, {ago(now - st.since)}" if on and st else ("Occupied" if on else "Clear")
                     self.row(z.name, end=end, on=on, click=lambda i=z.id: self.go("zones", ("zone", i)))
         ui.label("Map").classes("h3")
         with ui.element("div").classes("rows"):
