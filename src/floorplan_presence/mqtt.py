@@ -33,6 +33,7 @@ class ZonePublisher:
             self.client.username_pw_set(username, password)
         self.client.will_set(AVAIL, "offline", retain=True)
         self.client.on_connect = self._on_connect
+        self.client.on_message = self._on_message
         self.client.on_disconnect = self._on_disconnect
         self.host, self.port = host, port
         self.connected = False
@@ -55,10 +56,16 @@ class ZonePublisher:
         if self.connected:
             log.info("Connected to MQTT at %s", self.host)
             client.publish(AVAIL, "online", retain=True)
+            client.subscribe("homeassistant/status")
             self._announced.clear()
             self.sync(self._zones, self._states)
         else:
             log.warning("MQTT refused the connection: %s", reason)
+
+    def _on_message(self, client, userdata, msg) -> None:
+        # Home Assistant restarted: announce the zones again.
+        if msg.topic == "homeassistant/status" and msg.payload == b"online":
+            self.sync(self._zones, self._states)
 
     def _on_disconnect(self, client, userdata, flags, reason, properties) -> None:
         self.connected = False
@@ -71,6 +78,7 @@ class ZonePublisher:
         current = {z.id for z in zones}
         for gone in self._announced - current:
             self.client.publish(f"homeassistant/binary_sensor/{BASE}/{gone}/config", "", retain=True)
+            self.client.publish(f"{BASE}/zone/{gone}/state", "", retain=True)
         for z in zones:
             config = {
                 "name": z.name,

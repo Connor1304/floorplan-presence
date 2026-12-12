@@ -572,7 +572,13 @@ class FloorplanApp:
         items[:] = [i for i in items if i.id != item_id]
         self.e.plan_changed()
         self.go("zones" if kind == "zone" else "setup")
-        ui.notify("Deleted. Undo is in Setup.")
+        self.toast("Deleted. Undo is in Setup.")
+
+    def toast(self, message: str, **kw) -> None:
+        """Pop-up message. Opened from the plan, which is never rebuilt, so it
+        still works when the button that asked for it has just been removed."""
+        with self.image:
+            ui.notify(message, **kw)
 
     # ================= History =================
 
@@ -669,7 +675,7 @@ class FloorplanApp:
             self.selected, self.page = None, None
             self.redraw()
             self.render_panel()
-            ui.notify("Undone")
+            self.toast("Undone")
 
     def sensor_page(self, s: Sensor) -> None:
         e = self.e
@@ -753,7 +759,7 @@ class FloorplanApp:
         sp = self.calib["spots"][-1]
         reading = self.e.reading_for(s.id, sp["spot"])
         if reading is None:
-            ui.notify("The sensor can't see anyone. Stand in front of it and move a little.")
+            self.toast("The sensor can't see anyone. Stand in front of it and move a little.")
             return
         sp["reading"] = reading
         self.render_panel()
@@ -771,7 +777,7 @@ class FloorplanApp:
         self.calib, self.mode = None, ""
         self.redraw()
         self.render_panel()
-        ui.notify("Sensor moved to the calibrated position")
+        self.toast("Sensor moved to the calibrated position")
 
     def room_page(self, r: Room) -> None:
         self.back("Setup", "setup")
