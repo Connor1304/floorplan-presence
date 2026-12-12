@@ -58,3 +58,34 @@ def test_quiet_hours():
     assert in_quiet_hours(22, 7, 23) and in_quiet_hours(22, 7, 2)
     assert not in_quiet_hours(22, 7, 12)
     assert in_quiet_hours(9, 17, 10) and not in_quiet_hours(9, 17, 17)
+
+
+def test_engine_hides_ghosts_and_outside_points(tmp_path):
+    from floorplan_presence.config import Settings
+    from floorplan_presence.engine import Engine
+    from floorplan_presence.models import Sensor
+    from floorplan_presence.sources import Target
+
+    class Fake:
+        def __init__(self):
+            self.out = []
+
+        def targets(self, plan, now):
+            return self.out
+
+    e = Engine(Settings(data_dir=tmp_path, simulate=True))
+    e.plan = Floorplan(width=4, height=4, rooms=[Room("R", [(0, 0), (4, 0), (4, 4), (0, 4)])],
+                       sensors=[Sensor("s", 4, 2, angle_deg=180, id="s1")])
+    fake = Fake()
+    e.simulator = fake  # used as the source while simulating
+    fake.out = [Target("s1", 1, 0, 2000), Target("s1", 2, 0, 9000)]  # second one is 9 m away: outside
+    e.tick(0.0)
+    assert e.people == []  # too new to show
+    e.tick(1.0)
+    assert len(e.people) == 1 and abs(e.people[0].raw[0] - 2) < 0.01
+    assert len(e.raw_targets) == 2
+    fake.out = []
+    e.tick(1.5)
+    assert len(e.people) == 1  # missed briefly: kept
+    e.tick(3.0)
+    assert e.people == []

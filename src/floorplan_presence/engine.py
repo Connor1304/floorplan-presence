@@ -15,7 +15,7 @@ from datetime import datetime
 from . import config
 from .activity import Activity
 from .config import Settings
-from .geometry import plan_to_sensor, sensor_to_plan
+from .geometry import plan_to_sensor, point_in_polygon, sensor_to_plan
 from .models import Floorplan, Point
 from .mqtt import ZonePublisher
 from .smoothing import Smoother
@@ -26,6 +26,9 @@ from .store import Store
 from .zones import ZoneTracker
 
 log = logging.getLogger(__name__)
+
+SHOW_AFTER_S = 0.8  # a new target must last this long before it is shown (hides ghosts)
+KEEP_FOR_S = 1.5  # keep a person this long when the sensor misses them for a moment
 
 
 @dataclass
@@ -55,6 +58,10 @@ class Engine:
         self.activity = Activity(settings.data_dir)
         self.smoother = Smoother()
         self.people: list[Person] = []
+        self.raw_targets: list[Person] = []  # everything the sensors report, unfiltered (for calibration)
+        self._first_seen: dict = {}
+        self._last_seen: dict = {}
+        self._last_people: dict = {}
         self.history: list[dict] = []  # undo snapshots
         self.notify_error = ""
         self._task: asyncio.Task | None = None
@@ -118,13 +125,36 @@ class Engine:
             await asyncio.sleep(0.1)  # 10 updates a second, the LD2450's usual rate
 
     def tick(self, now: float) -> None:
-        people = []
+        seen = {}
+        self.raw_targets = []
         for t in self.source.targets(self.plan, now):
             s = self.plan.sensor(t.sensor_id)
-            if s:
-                raw = sensor_to_plan(s, t.x_mm, t.y_mm)
-                pos = self.smoother((t.sensor_id, t.index), raw, now)
-                people.append(Person(t.sensor_id, t.index, t.x_mm, t.y_mm, pos, raw))
+            if not s:
+                continue
+            raw = sensor_to_plan(s, t.x_mm, t.y_mm)
+            self.raw_targets.append(Person(t.sensor_id, t.index, t.x_mm, t.y_mm, raw, raw))
+            if not self._inside_home(raw):
+                continue  # reflections off walls and windows land outside the home
+            key = (t.sensor_id, t.index)
+            self._first_seen.setdefault(key, now)
+            if now - self._first_seen[key] < SHOW_AFTER_S:
+                continue  # ghosts flicker in and out; real people stay
+            pos = self.smoother(key, raw, now)
+            seen[key] = Person(t.sensor_id, t.index, t.x_mm, t.y_mm, pos, raw)
+        for key in list(self._first_seen):
+            if key not in seen and now - self._last_seen.get(key, self._first_seen[key]) > KEEP_FOR_S:
+                del self._first_seen[key]
+        for key, p in seen.items():
+            self._last_seen[key] = now
+            self._last_people[key] = p
+        # A person the sensor misses for a moment stays where they were.
+        for key, p in list(self._last_people.items()):
+            if key not in seen:
+                if now - self._last_seen.get(key, 0) <= KEEP_FOR_S:
+                    seen[key] = p
+                else:
+                    del self._last_people[key]
+        people = list(seen.values())
         self.people = people
         changed = self.tracker.update(self.plan.zones, [p.pos for p in people], now)
         occupied = {z.id for z in self.plan.zones if self.tracker.is_occupied(z.id)}
@@ -133,6 +163,13 @@ class Engine:
             if self.mqtt:
                 self.mqtt.publish(zone_id, is_on)
             self._maybe_notify(zone_id, is_on)
+
+    def _inside_home(self, p: Point) -> bool:
+        if self.plan.rooms:
+            return any(point_in_polygon(p, r.points) for r in self.plan.rooms) or any(
+                point_in_polygon(p, z.points) for z in self.plan.zones)
+        m = 0.3
+        return -m <= p[0] <= self.plan.width + m and -m <= p[1] <= self.plan.height + m
 
     # ---------- notifications ----------
 
@@ -194,7 +231,9 @@ class Engine:
         if self.source is self.simulator:
             x, y = plan_to_sensor(s, spot)
             return x + random.gauss(0, 60), y + random.gauss(0, 60)
-        mine = [p for p in self.people if p.sensor_id == sensor_id]
+        # Unfiltered: before calibration the sensor's position on the plan may be
+        # wrong, so real people can appear to be outside the home.
+        mine = [p for p in self.raw_targets if p.sensor_id == sensor_id]
         if not mine:
             return None
         best = min(mine, key=lambda p: (p.raw[0] - spot[0]) ** 2 + (p.raw[1] - spot[1]) ** 2)
