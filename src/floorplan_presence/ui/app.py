@@ -15,9 +15,12 @@ redrawn when something changes; people move on a separate layer.
 from __future__ import annotations
 
 import asyncio
+import base64
 import inspect
 import json
 import math
+import mimetypes
+import re
 import time
 from datetime import datetime
 from html import escape
@@ -30,7 +33,7 @@ from .. import automations
 from ..calibration import calibrate
 from ..engine import Engine
 from ..geometry import point_in_polygon, snap
-from ..models import Point, Room, Sensor, Zone
+from ..models import Floorplan, Point, Room, Sensor, Zone
 from . import drawing
 from .drawing import View, to_plan
 from .theme import CSS, DRAG_JS, HEAD
@@ -843,6 +846,48 @@ class FloorplanApp:
                 h = ui.number(value=self.plan.height, min=1, max=100, step=0.05, format="%.2f", suffix="m").props("dense borderless").classes("field").style("max-width:110px")
         with ui.element("div").classes("btnrow"):
             self.btn("Apply size", lambda: self.resize(w.value, h.value), "primary")
+        ui.label("Plan file").classes("h3")
+        ui.label("Save your whole plan, picture included, as one file. Load it here or on another setup "
+                 "to copy it across. Loading replaces the current plan (Undo brings it back).").classes("note")
+        with ui.element("div").classes("btnrow"):
+            self.btn("Download plan file", self.export_plan)
+        ui.upload(on_upload=self.import_plan, auto_upload=True, max_file_size=20_000_000).props(
+            "accept='.json,application/json' flat bordered label='Load a plan file'").classes("w-full").style("margin-top:10px")
+
+    def export_plan(self) -> None:
+        data = self.plan.to_dict()
+        if self.plan.background:
+            pic = self.e.settings.data_dir / "media" / self.plan.background
+            if pic.exists():
+                mime = mimetypes.guess_type(pic.name)[0] or "image/png"
+                data["background_data"] = f"data:{mime};base64,{base64.b64encode(pic.read_bytes()).decode()}"
+        name = re.sub(r"[^A-Za-z0-9]+", "-", self.plan.name).strip("-").lower() or "floorplan"
+        ui.download(json.dumps(data, indent=1).encode(), f"{name}.json", "application/json")
+
+    async def import_plan(self, e) -> None:
+        raw = e.file.read()
+        if inspect.isawaitable(raw):
+            raw = await raw
+        try:
+            data = json.loads(raw)
+            plan = Floorplan.from_dict(data)
+        except (ValueError, KeyError, TypeError) as err:
+            self.toast(f"That file isn't a plan file ({err}).", type="negative")
+            return
+        pic = data.get("background_data", "")
+        if pic.startswith("data:image/") and ";base64," in pic:
+            head, b64 = pic.split(";base64,", 1)
+            ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(head[5:], ".png")
+            dest = self.e.settings.data_dir / "media" / f"background{ext}"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(base64.b64decode(b64))
+            plan.background = dest.name
+        elif plan.background and not (self.e.settings.data_dir / "media" / plan.background).exists():
+            plan.background = ""
+        self.e.snapshot()
+        self.e.plan = plan
+        self.e.plan_changed()
+        ui.navigate.reload()
 
     def rename(self, name: str) -> None:
         name = (name or "").strip()
