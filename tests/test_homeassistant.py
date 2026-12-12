@@ -55,7 +55,7 @@ async def test_reads_ld2450_targets():
             await asyncio.sleep(0.05)
         assert client.connected
         assert client.ld2450_devices() == ["lounge_radar", "office_radar"]
-        plan = Floorplan(sensors=[Sensor("s", 11.05, 4.4, 180, ha_prefix="lounge_radar", id="s1")])
+        plan = Floorplan(sensors=[Sensor("s", 11.0, 4.4, 180, ha_prefix="lounge_radar", id="s1")])
         targets = client.targets(plan, 0)
         assert [(t.index, t.x_mm, t.y_mm) for t in targets] == [(1, -420, 2310), (2, 500, 1000)]
     finally:

@@ -24,10 +24,10 @@ def test_finds_the_sensor_exactly(angle, flipped):
 
 def test_copes_with_radar_wobble():
     rng = random.Random(1)
-    real = Sensor("r", 11.05, 4.4, angle_deg=180)
+    real = Sensor("r", 11.0, 4.4, angle_deg=180)
     readings = [(x + rng.gauss(0, 100), y + rng.gauss(0, 100)) for x, y in (plan_to_sensor(real, p) for p in SPOTS)]
     r = calibrate(SPOTS, readings)
-    assert abs(r.x - 11.05) < 0.25 and abs(r.y - 4.4) < 0.25
+    assert abs(r.x - 11.0) < 0.25 and abs(r.y - 4.4) < 0.25
     assert abs(r.angle_deg - 180) < 5
     assert not r.flipped
     assert 0 < r.rms_m < 0.3
