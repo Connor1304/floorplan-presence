@@ -67,8 +67,8 @@ class Zone:
 @dataclass
 class Floorplan:
     name: str = "Home"
-    width: float = 11.05
-    height: float = 6.55
+    width: float = 11.0
+    height: float = 6.5
     rooms: list[Room] = field(default_factory=list)
     sensors: list[Sensor] = field(default_factory=list)
     zones: list[Zone] = field(default_factory=list)
@@ -88,8 +88,8 @@ class Floorplan:
 
         return cls(
             name=d.get("name", "Home"),
-            width=float(d.get("width", 11.05)),
-            height=float(d.get("height", 6.55)),
+            width=float(d.get("width", 11.0)),
+            height=float(d.get("height", 6.5)),
             rooms=[Room(r["name"], pts(r["points"]), r.get("id") or new_id()) for r in d.get("rooms", [])],
             sensors=[Sensor(**{**s, "id": s.get("id") or new_id()}) for s in d.get("sensors", [])],
             zones=[
@@ -112,16 +112,16 @@ def sample_floorplan() -> Floorplan:
     """A starting layout so the app isn't empty on first run."""
     return Floorplan(
         name="Sample flat",
-        width=11.05,
-        height=6.55,
+        width=11.0,
+        height=6.5,
         rooms=[
             Room("Bedroom", [(0, 0), (4, 0), (4, 3.4), (0, 3.4)]),
-            Room("Spare room", [(0, 3.4), (4, 3.4), (4, 6.55), (0, 6.55)]),
-            Room("Hall", [(4, 0), (5.6, 0), (5.6, 6.55), (4, 6.55)]),
-            Room("Kitchen", [(5.6, 0), (11.05, 0), (11.05, 2.4), (5.6, 2.4)]),
-            Room("Living room", [(5.6, 2.4), (11.05, 2.4), (11.05, 6.55), (5.6, 6.55)]),
+            Room("Spare room", [(0, 3.4), (4, 3.4), (4, 6.5), (0, 6.5)]),
+            Room("Hall", [(4, 0), (5.6, 0), (5.6, 6.5), (4, 6.5)]),
+            Room("Kitchen", [(5.6, 0), (11.0, 0), (11.0, 2.4), (5.6, 2.4)]),
+            Room("Living room", [(5.6, 2.4), (11.0, 2.4), (11.0, 6.5), (5.6, 6.5)]),
         ],
-        sensors=[Sensor("Living room radar", 11.05, 4.4, angle_deg=180)],
+        sensors=[Sensor("Living room radar", 11.0, 4.4, angle_deg=180)],
         zones=[
             Zone("Sofa", [(8.3, 4.9), (10.7, 4.9), (10.7, 6.35), (8.3, 6.35)]),
             Zone("Desk", [(5.7, 3.5), (7.1, 3.5), (7.1, 4.5), (5.7, 4.5)]),
