@@ -914,7 +914,7 @@ class FloorplanApp:
         ui.label("Home Assistant").classes("h3")
         with ui.element("div").classes("rows"):
             with self.field_row("Address"):
-                url = ui.input(value=s.ha_rest_url, placeholder="http://192.168.1.210").props("dense borderless").classes("field")
+                url = ui.input(value=s.ha_rest_url, placeholder="http://homeassistant.local").props("dense borderless").classes("field")
             with self.field_row("Access token"):
                 tok = ui.input(value=s.ha_token, password=True, placeholder="Paste it here").props("dense borderless").classes("field")
         ui.label("To make a token in Home Assistant, click your name at the bottom left, open Security, "
@@ -922,7 +922,7 @@ class FloorplanApp:
         ui.label("MQTT, so zones appear in Home Assistant").classes("h3")
         with ui.element("div").classes("rows"):
             with self.field_row("Broker address"):
-                mh = ui.input(value=s.mqtt_host, placeholder="192.168.1.210").props("dense borderless").classes("field")
+                mh = ui.input(value=s.mqtt_host, placeholder="homeassistant.local").props("dense borderless").classes("field")
             with self.field_row("Port"):
                 mp = ui.number(value=s.mqtt_port, format="%.0f").props("dense borderless").classes("field").style("max-width:90px")
             with self.field_row("Username"):

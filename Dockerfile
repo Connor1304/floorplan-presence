@@ -1,7 +1,7 @@
 # Standalone app, e.g. on Unraid or any Docker host.
 #   docker build -t floorplan-presence .
 #   docker run -p 8080:8080 -v floorplan-data:/data \
-#     -e FP_HA_URL=http://192.168.1.210:8123 -e FP_HA_TOKEN=... floorplan-presence
+#     -e FP_HA_URL=http://homeassistant.local:8123 -e FP_HA_TOKEN=... floorplan-presence
 FROM python:3.13-slim
 WORKDIR /app
 COPY pyproject.toml README.md ./

@@ -1,4 +1,4 @@
 # Lets Home Assistant use this GitHub repo as an add-on repository.
 name: Floorplan Presence add-ons
 url: https://github.com/Connor1304/floorplan-presence
-maintainer: Connor Walters
+maintainer: Connor1304

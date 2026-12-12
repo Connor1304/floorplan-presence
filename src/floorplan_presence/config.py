@@ -2,9 +2,9 @@
 
 | Variable          | What                                          | Default            |
 |-------------------|-----------------------------------------------|--------------------|
-| FP_HA_URL         | Home Assistant address, e.g. http://192.168.1.210:8123 | (none: simulator) |
+| FP_HA_URL         | Home Assistant address, e.g. http://homeassistant.local:8123 | (none: simulator) |
 | FP_HA_TOKEN       | Long-lived access token                       |                    |
-| FP_MQTT_HOST      | MQTT broker, e.g. 192.168.1.210               | (none: no MQTT)    |
+| FP_MQTT_HOST      | MQTT broker, e.g. homeassistant.local               | (none: no MQTT)    |
 | FP_MQTT_PORT      |                                               | 1883               |
 | FP_MQTT_USER      |                                               |                    |
 | FP_MQTT_PASSWORD  |                                               |                    |

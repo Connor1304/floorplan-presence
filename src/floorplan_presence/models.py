@@ -74,7 +74,7 @@ class Floorplan:
     zones: list[Zone] = field(default_factory=list)
     background: str = ""  # traced floorplan image, a file in the data folder
     background_opacity: float = 0.5
-    notify_service: str = ""  # e.g. mobile_app_connors_iphone
+    notify_service: str = ""  # e.g. mobile_app_my_phone
     quiet_start: int | None = None  # hour, e.g. 23
     quiet_end: int | None = None  # hour, e.g. 7
 

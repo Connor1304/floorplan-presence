@@ -34,9 +34,9 @@ walking around. Your plan is saved in `data/floorplan.json`.
    Or set them as environment variables before starting:
 
 ```bash
-export FP_HA_URL=http://192.168.1.210:8123
+export FP_HA_URL=http://homeassistant.local:8123
 export FP_HA_TOKEN=paste-your-token-here
-export FP_MQTT_HOST=192.168.1.210
+export FP_MQTT_HOST=homeassistant.local
 export FP_MQTT_USER=your-mqtt-user
 export FP_MQTT_PASSWORD=your-mqtt-password
 python -m floorplan_presence
@@ -67,8 +67,8 @@ the exports there and `source .env`.
 ```bash
 docker build -t floorplan-presence .
 docker run -d -p 8080:8080 -v floorplan-data:/data \
-  -e FP_HA_URL=http://192.168.1.210:8123 -e FP_HA_TOKEN=... \
-  -e FP_MQTT_HOST=192.168.1.210 floorplan-presence
+  -e FP_HA_URL=http://homeassistant.local:8123 -e FP_HA_TOKEN=... \
+  -e FP_MQTT_HOST=homeassistant.local floorplan-presence
 ```
 
 ## Install as a Home Assistant add-on
