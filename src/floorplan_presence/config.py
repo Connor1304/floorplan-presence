@@ -16,9 +16,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 ADDON_OPTIONS = Path("/data/options.json")
 
@@ -47,8 +50,8 @@ def _ws_from_http(url: str) -> str:
     return url.replace("https://", "wss://", 1).replace("http://", "ws://", 1) + "/api/websocket"
 
 
-def load() -> Settings:
-    env = os.environ
+def load(env=None) -> Settings:
+    env = os.environ if env is None else env
     s = Settings(
         mqtt_host=env.get("FP_MQTT_HOST", ""),
         mqtt_port=int(env.get("FP_MQTT_PORT", "1883")),
@@ -64,12 +67,13 @@ def load() -> Settings:
         s.ha_token = env.get("FP_HA_TOKEN", "")
 
     # Running as a Home Assistant add-on: talk to HA through the Supervisor.
-    if ADDON_OPTIONS.exists() and env.get("SUPERVISOR_TOKEN"):
+    if ADDON_OPTIONS.exists():
         opts = json.loads(ADDON_OPTIONS.read_text())
+        token = _supervisor_token(env)
         s.addon = True
         s.ha_rest_url = "http://supervisor/core"
         s.ha_ws_url = "ws://supervisor/core/websocket"
-        s.ha_token = env["SUPERVISOR_TOKEN"]
+        s.ha_token = token
         s.data_dir = Path("/data")
         s.port = 8099
         s.simulate = bool(opts.get("simulate", False))
@@ -77,8 +81,41 @@ def load() -> Settings:
         s.mqtt_port = int(opts.get("mqtt_port", 1883))
         s.mqtt_user = opts.get("mqtt_user", "")
         s.mqtt_password = opts.get("mqtt_password", "")
+        if not s.mqtt_user:
+            _mqtt_from_supervisor(s, token)
     _apply_saved(s)
     return s
+
+
+def _supervisor_token(env) -> str:
+    """The add-on's token. s6-overlay may keep it out of our environment, so
+    also look where s6 stores the container's environment."""
+    for name in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN"):
+        if env.get(name):
+            return env[name]
+        f = Path("/run/s6/container_environment") / name
+        if f.exists():
+            return f.read_text().strip()
+    log.warning("Running as an add-on but found no Supervisor token (env has: %s)",
+                ", ".join(k for k in env if "TOKEN" in k or "SUPERVISOR" in k or "HASSIO" in k) or "nothing")
+    return ""
+
+
+def _mqtt_from_supervisor(s: Settings, token: str) -> None:
+    """Use the Mosquitto add-on's own login, which the Supervisor hands to add-ons."""
+    import urllib.request
+
+    req = urllib.request.Request("http://supervisor/services/mqtt", headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            data = json.loads(r.read()).get("data", {})
+    except (OSError, ValueError) as e:
+        log.warning("No MQTT service from the Supervisor: %s", e)
+        return
+    s.mqtt_host = data.get("host", s.mqtt_host)
+    s.mqtt_port = int(data.get("port", s.mqtt_port))
+    s.mqtt_user = data.get("username", "")
+    s.mqtt_password = data.get("password", "")
 
 
 def _apply_saved(s: Settings) -> None:
