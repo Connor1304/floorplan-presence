@@ -10,7 +10,7 @@ def test_example_from_the_plan_page():
     # Sensor on the right-hand wall facing left. Someone 2.31 m in front, 0.42 m to the side.
     s = Sensor("living", 11.0, 4.4, angle_deg=180)
     x, y = sensor_to_plan(s, -420, 2310)
-    assert x == pytest.approx(8.74)
+    assert x == pytest.approx(8.69)
     assert y == pytest.approx(4.82)
 
 
