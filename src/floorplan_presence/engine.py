@@ -15,7 +15,7 @@ from datetime import datetime
 from . import config
 from .activity import Activity
 from .config import Settings
-from .geometry import plan_to_sensor, point_in_polygon, sensor_to_plan
+from .geometry import plan_to_sensor, sensor_to_plan
 from .models import Floorplan, Point
 from .mqtt import ZonePublisher
 from .smoothing import Smoother
@@ -165,10 +165,10 @@ class Engine:
             self._maybe_notify(zone_id, is_on)
 
     def _inside_home(self, p: Point) -> bool:
-        if self.plan.rooms:
-            return any(point_in_polygon(p, r.points) for r in self.plan.rooms) or any(
-                point_in_polygon(p, z.points) for z in self.plan.zones)
-        m = 0.3
+        # Only drop points well outside the home. Until a sensor is placed and
+        # calibrated, real people can land a little outside the walls, and
+        # hiding them would make it look like the sensor sees no one.
+        m = 1.0
         return -m <= p[0] <= self.plan.width + m and -m <= p[1] <= self.plan.height + m
 
     # ---------- notifications ----------
