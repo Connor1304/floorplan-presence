@@ -1,5 +1,5 @@
 name: Floorplan Presence
-version: "0.2.6"
+version: "0.2.7"
 slug: floorplan_presence
 description: Draw your floorplan, place mmWave sensors and turn zones into occupancy sensors
 url: https://github.com/Connor1304/floorplan-presence

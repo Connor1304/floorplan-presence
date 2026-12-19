@@ -13,6 +13,7 @@ import contextlib
 import itertools
 import logging
 import re
+import time
 
 import aiohttp
 
@@ -33,6 +34,9 @@ class HomeAssistantClient:
         self.token = token
         self.states: dict[str, str] = {}
         self.names: dict[str, str] = {}  # entity_id -> friendly name
+        self.events_seen = 0
+        self.last_event: float | None = None
+        self.last_refresh: float | None = None
         self.notify_services: list[str] = []
         self._connected = False
         self._task: asyncio.Task | None = None
@@ -113,6 +117,7 @@ class HomeAssistantClient:
             if msg.get("id") == states_id() and msg.get("type") == "result":
                 result = msg.get("result") or []
                 self.states = {s["entity_id"]: s["state"] for s in result}
+                self.last_refresh = time.monotonic()
                 self.names = {s["entity_id"]: (s.get("attributes") or {}).get("friendly_name", s["entity_id"]) for s in result}
             elif msg.get("id") == services_id and msg.get("type") == "result":
                 self.notify_services = sorted((msg.get("result") or {}).get("notify", {}).keys())
@@ -123,6 +128,8 @@ class HomeAssistantClient:
                     self.states.pop(data["entity_id"], None)
                 else:
                     self.states[data["entity_id"]] = new["state"]
+                    self.events_seen += 1
+                    self.last_event = time.monotonic()
                     if name := (new.get("attributes") or {}).get("friendly_name"):
                         self.names[data["entity_id"]] = name
 

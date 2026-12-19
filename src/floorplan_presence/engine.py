@@ -117,12 +117,45 @@ class Engine:
     # ---------- the loop ----------
 
     async def _loop(self) -> None:
+        next_report = 0.0
         while True:
+            now = time.monotonic()
             try:
-                self.tick(time.monotonic())
+                self.tick(now)
             except Exception:
                 log.exception("Update failed")
+            if now >= next_report:
+                next_report = now + 30
+                try:
+                    self.report(now)
+                except Exception:
+                    log.exception("Status report failed")
             await asyncio.sleep(0.1)  # 10 updates a second, the LD2450's usual rate
+
+    def status(self, now: float) -> dict:
+        """What the app sees right now, for the log and the diagnostics sensor in HA."""
+        ha = self.ha
+        age = (lambda t: None if t is None else round(now - t, 1))
+        return {
+            "source": "home_assistant" if self.source is ha else "simulator",
+            "ha_connected": bool(ha and ha.connected),
+            "ha_error": (ha.last_error if ha else "") or "",
+            "ha_events": ha.events_seen if ha else 0,
+            "ha_last_event_s": age(ha.last_event) if ha else None,
+            "ha_last_refresh_s": age(ha.last_refresh) if ha else None,
+            "sensors": [{"name": s.name, "ha": s.ha_prefix, "x": s.x, "y": s.y, "angle": s.angle_deg,
+                         "flipped": s.flipped} for s in self.plan.sensors],
+            "raw": [[p.index, round(p.x_mm), round(p.y_mm), round(p.raw[0], 2), round(p.raw[1], 2)] for p in self.raw_targets],
+            "people": [[round(p.pos[0], 2), round(p.pos[1], 2)] for p in self.people],
+        }
+
+    def report(self, now: float) -> None:
+        st = self.status(now)
+        log.info("Status: %s, HA %s (events %s, last %ss ago), radar sees %d, showing %d",
+                 st["source"], "connected" if st["ha_connected"] else f"NOT connected ({st['ha_error']})",
+                 st["ha_events"], st["ha_last_event_s"], len(st["raw"]), len(st["people"]))
+        if self.mqtt:
+            self.mqtt.publish_status(len(st["people"]), st)
 
     def tick(self, now: float) -> None:
         seen = {}

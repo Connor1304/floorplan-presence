@@ -38,6 +38,7 @@ class ZonePublisher:
         self.host, self.port = host, port
         self.connected = False
         self._announced: set[str] = set()
+        self._status_announced = False
         self._zones: list[Zone] = []
         self._states: dict[str, bool] = {}
 
@@ -58,6 +59,7 @@ class ZonePublisher:
             client.publish(AVAIL, "online", retain=True)
             client.subscribe("homeassistant/status")
             self._announced.clear()
+            self._status_announced = False
             self.sync(self._zones, self._states)
         else:
             log.warning("MQTT refused the connection: %s", reason)
@@ -92,6 +94,26 @@ class ZonePublisher:
             self.client.publish(f"homeassistant/binary_sensor/{BASE}/{z.id}/config", json.dumps(config), retain=True)
             self.publish(z.id, states.get(z.id, False))
         self._announced = current
+
+    def publish_status(self, people: int, attributes: dict) -> None:
+        """A 'Floorplan people' sensor in HA, with the app's diagnostics as attributes."""
+        if not self.connected:
+            return
+        if not self._status_announced:
+            config = {
+                "name": "People",
+                "unique_id": f"{BASE}_people",
+                "object_id": "floorplan_people",
+                "state_topic": f"{BASE}/people",
+                "json_attributes_topic": f"{BASE}/diagnostics",
+                "availability_topic": AVAIL,
+                "icon": "mdi:account-group",
+                "device": DEVICE,
+            }
+            self.client.publish(f"homeassistant/sensor/{BASE}/people/config", json.dumps(config), retain=True)
+            self._status_announced = True
+        self.client.publish(f"{BASE}/diagnostics", json.dumps(attributes))
+        self.client.publish(f"{BASE}/people", str(people))
 
     def publish(self, zone_id: str, occupied: bool) -> None:
         self._states[zone_id] = occupied
