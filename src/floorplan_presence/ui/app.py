@@ -1017,6 +1017,13 @@ class IngressPrefix:
 
 def setup(engine: Engine) -> None:
     app.add_middleware(IngressPrefix)
+
+    @app.get("/healthz")
+    async def healthz():
+        # Used by Home Assistant's add-on watchdog: if the app stops answering,
+        # the Supervisor restarts it. Answering at all proves the event loop runs.
+        return {"ok": True, "ha": bool(engine.ha and engine.ha.connected), "people": len(engine.people)}
+
     app.on_startup(engine.start)
     app.on_shutdown(engine.stop)
     media = engine.settings.data_dir / "media"  # only pictures in here: never serve the data folder itself

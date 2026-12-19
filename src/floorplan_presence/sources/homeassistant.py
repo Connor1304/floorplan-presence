@@ -71,7 +71,7 @@ class HomeAssistantClient:
             delay = min(delay * 2, 60)
 
     async def _session(self) -> None:
-        async with aiohttp.ClientSession() as http, http.ws_connect(self.ws_url, heartbeat=30) as ws:
+        async with aiohttp.ClientSession() as http, http.ws_connect(self.ws_url, heartbeat=30, max_msg_size=0) as ws:
             self._ws = ws
             msg = await ws.receive_json()
             if msg.get("type") != "auth_required":
@@ -90,25 +90,41 @@ class HomeAssistantClient:
             self.last_error = ""
             log.info("Connected to Home Assistant")
 
-            async for raw in ws:
-                if raw.type != aiohttp.WSMsgType.TEXT:
-                    break
-                msg = raw.json()
-                if msg.get("id") == states_id and msg.get("type") == "result":
-                    result = msg.get("result") or []
-                    self.states = {s["entity_id"]: s["state"] for s in result}
-                    self.names = {s["entity_id"]: (s.get("attributes") or {}).get("friendly_name", s["entity_id"]) for s in result}
-                elif msg.get("id") == services_id and msg.get("type") == "result":
-                    self.notify_services = sorted((msg.get("result") or {}).get("notify", {}).keys())
-                elif msg.get("type") == "event":
-                    data = msg["event"]["data"]
-                    new = data.get("new_state")
-                    if new is None:
-                        self.states.pop(data["entity_id"], None)
-                    else:
-                        self.states[data["entity_id"]] = new["state"]
-                        if name := (new.get("attributes") or {}).get("friendly_name"):
-                            self.names[data["entity_id"]] = name
+            # Re-read every state now and then, so a missed event (for example
+            # while a sensor reconnects) can't leave the map stuck.
+            async def refresh() -> None:
+                nonlocal states_id
+                while True:
+                    await asyncio.sleep(30)
+                    states_id = next(self._ids)
+                    await ws.send_json({"id": states_id, "type": "get_states"})
+
+            refresher = asyncio.create_task(refresh())
+            try:
+                await self._read(ws, lambda: states_id, services_id)
+            finally:
+                refresher.cancel()
+
+    async def _read(self, ws, states_id, services_id) -> None:
+        async for raw in ws:
+            if raw.type != aiohttp.WSMsgType.TEXT:
+                break
+            msg = raw.json()
+            if msg.get("id") == states_id() and msg.get("type") == "result":
+                result = msg.get("result") or []
+                self.states = {s["entity_id"]: s["state"] for s in result}
+                self.names = {s["entity_id"]: (s.get("attributes") or {}).get("friendly_name", s["entity_id"]) for s in result}
+            elif msg.get("id") == services_id and msg.get("type") == "result":
+                self.notify_services = sorted((msg.get("result") or {}).get("notify", {}).keys())
+            elif msg.get("type") == "event":
+                data = msg["event"]["data"]
+                new = data.get("new_state")
+                if new is None:
+                    self.states.pop(data["entity_id"], None)
+                else:
+                    self.states[data["entity_id"]] = new["state"]
+                    if name := (new.get("attributes") or {}).get("friendly_name"):
+                        self.names[data["entity_id"]] = name
 
     def _num(self, entity_id: str) -> float | None:
         try:
