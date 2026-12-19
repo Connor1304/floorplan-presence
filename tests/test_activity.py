@@ -89,3 +89,10 @@ def test_engine_hides_ghosts_and_outside_points(tmp_path):
     assert len(e.people) == 1  # missed briefly: kept
     e.tick(3.0)
     assert e.people == []
+    # Someone walks back in minutes later: they must show again.
+    fake.out = [Target("s1", 1, 0, 2000)]
+    e.tick(300.0)
+    assert e.people == []  # too new to show
+    e.tick(300.5)
+    e.tick(301.0)
+    assert len(e.people) == 1

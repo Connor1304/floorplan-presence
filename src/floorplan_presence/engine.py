@@ -61,6 +61,7 @@ class Engine:
         self.raw_targets: list[Person] = []  # everything the sensors report, unfiltered (for calibration)
         self._first_seen: dict = {}
         self._last_seen: dict = {}
+        self._last_sighting: dict = {}  # last time the sensor reported this target at all
         self._last_people: dict = {}
         self.history: list[dict] = []  # undo snapshots
         self.notify_error = ""
@@ -169,14 +170,20 @@ class Engine:
             if not self._inside_home(raw):
                 continue  # reflections off walls and windows land outside the home
             key = (t.sensor_id, t.index)
+            self._last_sighting[key] = now
             self._first_seen.setdefault(key, now)
             if now - self._first_seen[key] < SHOW_AFTER_S:
                 continue  # ghosts flicker in and out; real people stay
             pos = self.smoother(key, raw, now)
             seen[key] = Person(t.sensor_id, t.index, t.x_mm, t.y_mm, pos, raw)
+        # Forget a target once the sensor hasn't reported it for a while, so it has
+        # to prove itself again. (This used to compare against the last time it was
+        # *shown*, which after someone left and came back was minutes old, so new
+        # sightings were thrown away every tick and nobody ever showed again.)
         for key in list(self._first_seen):
-            if key not in seen and now - self._last_seen.get(key, self._first_seen[key]) > KEEP_FOR_S:
+            if now - self._last_sighting.get(key, now) > KEEP_FOR_S:
                 del self._first_seen[key]
+                self._last_sighting.pop(key, None)
         for key, p in seen.items():
             self._last_seen[key] = now
             self._last_people[key] = p
